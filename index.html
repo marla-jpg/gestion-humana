@@ -311,8 +311,9 @@ function todasAlertas(){ const a=[]; for(const e of activos()) for(const x of al
 
 /* ---------- datos ---------- */
 const queues={};
-function saveEmp(e){ if(!S.db) return Promise.reject({code:"unavailable"}); const id=e.id; const body=clone(e); delete body.id; body.actualizado=new Date().toISOString();
+function saveEmp(e){ if(!S.db) return Promise.reject({code:"unavailable"}); const id=e.id; const body=clone(e); delete body.id; delete body._ingresoDeContrato; body.actualizado=new Date().toISOString();
   const p=(queues[id]||Promise.resolve()).then(()=>S.db.doc("empleados/"+id).set(body)); queues[id]=p.catch(()=>{}); return p; }
+function conIngreso(e){ if(!e.fechaIngreso){ const c=(e.contratos||[]).filter(x=>!x.esOtrosi&&x.inicio).sort((a,b)=>a.inicio.localeCompare(b.inicio))[0]; if(c){ e.fechaIngreso=c.inicio; e._ingresoDeContrato=true; } } return e; }
 const getEmp = id => { const e=S.emps.find(x=>x.id===id); return e?clone(e):null; };
 function saveCargo(c){ if(!S.db) return Promise.reject({code:"unavailable"}); const id=c.id; const body=clone(c); delete body.id; body.actualizado=new Date().toISOString();
   const k="c:"+id; const p=(queues[k]||Promise.resolve()).then(()=>S.db.doc("cargos/"+id).set(body)); queues[k]=p.catch(()=>{}); return p; }
@@ -462,7 +463,7 @@ function vFicha(){ const e=S.emps.find(x=>x.id===S.sel); if(!e) return `<div cla
   <div class="ficha"><aside class="card pad stack side">
     <div class="who"><span class="av lg">${esc(iniciales(e))}</span><div style="min-width:0"><h2>${esc(nombre(e))}</h2><div class="muted">${esc(e.cargo||"")}</div></div></div>
     <div class="row">${chipEstado(e)}<span class="chip c-info">${esc(e.area||"Sin área")}</span></div>
-    <dl class="kv"><dt>Documento</dt><dd class="num">${esc(e.tipoDoc||"")} ${esc(e.documento||"—")}</dd><dt>Ingreso</dt><dd class="num">${fmtD(e.fechaIngreso)}</dd><dt>Antigüedad</dt><dd>${antig(e)}</dd>
+    <dl class="kv"><dt>Documento</dt><dd class="num">${esc(e.tipoDoc||"")} ${esc(e.documento||"—")}</dd><dt>Ingreso</dt><dd class="num">${fmtD(e.fechaIngreso)}${e._ingresoDeContrato?`<br><small class="muted" style="font-family:var(--f-body)">tomada del contrato</small>`:""}</dd><dt>Antigüedad</dt><dd>${antig(e)}</dd>
       <dt>Contrato</dt><dd>${c?esc(c.tipo):"—"}</dd>${c&&c.fin?`<dt>Vence</dt><dd class="num">${fmtD(c.fin)}</dd>`:""}${c&&c.tipo==="Término fijo"?`<dt>Renovaciones</dt><dd class="num">${renovaciones(e)}</dd>`:""}
       ${fp?`<dt>Fin prueba</dt><dd class="num">${fmtD(fp)}</dd>`:""}<dt>Salario</dt><dd class="num">${money(e.salario)}</dd><dt>Aux. transporte</dt><dd>${Number(e.salario)?(aplicaAux(e)?money(S.config.auxTransporte):"No aplica"):"—"}</dd>
       <dt>Vacaciones</dt><dd class="num">${v.saldo.toFixed(1)} días</dd></dl>
@@ -1189,7 +1190,7 @@ async function entrar(session){
   S.db=crearDb(sb); S.assets=crearAssets(sb); S.downloads=descargasNavegador;
   S.blob=async id=>{ const {data,error}=await sb.storage.from(BUCKET).download(id); if(error) throw error; return data; };
   render();
-  S.db.collection("empleados").onSnapshot(snap=>{ S.emps=snap.docs.map(d=>({id:d.id,...d.data()})); S.loaded=true; if(S.dirty){ S.stale=true; return; } render(); },
+  S.db.collection("empleados").onSnapshot(snap=>{ S.emps=snap.docs.map(d=>conIngreso({id:d.id,...d.data()})); S.loaded=true; if(S.dirty){ S.stale=true; return; } render(); },
     e=>{ S.status="error"; S.errorMsg="No se pudieron cargar los expedientes ("+(e.message||e.code)+")."; render(); });
   S.db.collection("cargos").onSnapshot(snap=>{ S.cargos=snap.docs.map(d=>({id:d.id,...d.data()})); if(S.dirty){ S.stale=true; return; } if(S.loaded) render(); },()=>{});
   S.db.doc("config/general").onSnapshot(s=>{ if(s.exists) S.config={...DEF,...s.data()}; if(!S.dirty&&S.loaded) render(); },()=>{});
