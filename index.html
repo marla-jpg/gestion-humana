@@ -537,7 +537,10 @@ function tRetiro(e){ const r=e.retiro||{}; const ret=e.estado==="retirado";
   return `<form class="stack" data-form="retiro">${ret?`<div class="banner c-warn"><span>Retirado desde el <b>${fmtD(r.fecha)}</b> · ${esc(r.motivo||"")}</span><button type="button" class="btn sm" data-act="reintegrar">Reintegrar</button></div>`:`<p class="muted" style="margin:0">Registra la salida cuando se confirme. El empleado pasa a Retirados y sale de las alertas, pero su expediente se conserva.</p>`}
   <div class="fgrid"><div class="field"><label for="r-fecha" class="req">Fecha de retiro</label><input id="r-fecha" name="fecha" type="date" required value="${esc(r.fecha||"")}"></div>
   <div class="field"><label for="r-mot" class="req">Motivo</label><select id="r-mot" name="motivo">${MOTIVOS.map(m=>`<option ${m===r.motivo?"selected":""}>${m}</option>`).join("")}</select></div></div>
-  <fieldset><legend>Lista de salida</legend><div class="fgrid">${CHECK_RETIRO.map(([k,l])=>`<label class="row" style="font-size:14px"><input type="checkbox" id="r-${k}" name="ck_${k}" ${r[k]?"checked":""}> ${l}</label>`).join("")}</div></fieldset>
+  <fieldset><legend>Lista de salida</legend><div class="doclist">${CHECK_RETIRO.map(([k,l])=>{ const a=(r.archivos||{})[k]; const inp=txt=>`<label class="btn ${a?"ghost ":""}sm">${txt}<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.webp" data-up="ret" data-r="${k}"></label>`;
+    return `<div class="docrow" style="grid-template-columns:auto minmax(0,1fr) auto"><input type="checkbox" id="r-${k}" name="ck_${k}" ${r[k]?"checked":""}><label for="r-${k}" style="font-size:14px;min-width:0"><b>${l}</b>${a?`<br><small class="muted mono" style="overflow-wrap:anywhere">${esc(a.nombre)}</small>`:""}</label>
+    <div class="row" style="gap:4px;justify-content:flex-end">${a?`<button type="button" class="btn sm" data-act="file-ver" data-s="ret" data-r="${k}">Ver</button><button type="button" class="btn sm" data-act="file-dl" data-s="ret" data-r="${k}">Descargar</button>${S.assets?inp("Reemplazar")+`<button type="button" class="btn ghost sm" data-act="ret-quitar" data-r="${k}">Quitar</button>`:""}`:(S.assets?inp("Subir PDF"):`<span class="chip c-mute">Sin archivo</span>`)}</div></div>`; }).join("")}</div>
+  <span class="muted" style="font-size:13px">Al subir el documento, ese punto queda marcado. Puedes ir subiéndolos antes de registrar el retiro.</span></fieldset>
   <div class="field"><label for="r-nota">Observaciones</label><textarea id="r-nota" name="nota" rows="3">${esc(r.nota||"")}</textarea></div>
   <div class="formfoot"><button type="button" class="btn danger" data-act="del-emp">Eliminar expediente</button><button class="btn pri" type="submit">${ret?"Guardar cambios":"Registrar retiro"}</button></div></form>`; }
 
@@ -750,7 +753,7 @@ const INFORMES = [
    const ingresos=S.emps.filter(e=>toD(e.fechaIngreso)&&toD(e.fechaIngreso).getFullYear()===y).length;
    const prom=(activosEn(ini)+activosEn(fin))/2; const rot=prom?ret.length/prom*100:0;
    return {resumen:[["Año",y],["Ingresos",ingresos],["Retiros",ret.length],["Promedio de personal",prom.toFixed(1)],["Índice de rotación",rot.toFixed(1)+" %"]],
-     rows:ret.map(e=>{ const r=e.retiro; return {"Empleado":nombre(e),"Documento":e.documento||"","Cargo":e.cargo||"","Área":e.area||"","Ingreso":dmy(e.fechaIngreso),"Retiro":dmy(r.fecha),"Antigüedad":antig(e),"Motivo":r.motivo||"","Paz y salvo":r.paz?"Sí":"No","Liquidación firmada":r.liq?"Sí":"No","Examen de egreso":r.examen?"Sí":"No","Certificado laboral":r.cert?"Sí":"No"}; })}; }},
+     rows:ret.map(e=>{ const r=e.retiro; return {"Empleado":nombre(e),"Documento":e.documento||"","Cargo":e.cargo||"","Área":e.area||"","Ingreso":dmy(e.fechaIngreso),"Retiro":dmy(r.fecha),"Antigüedad":antig(e),"Motivo":r.motivo||"",...Object.fromEntries(CHECK_RETIRO.map(([k,l])=>[l,(r.archivos||{})[k]?"Sí, con soporte":r[k]?"Sí":"No"]))}; })}; }},
  {id:"documentos",nombre:"Documentos faltantes",desc:"Qué le falta al expediente de cada persona",build:()=>({rows:activos().map(e=>{ const cats=new Set((e.documentos||[]).map(d=>d.categoria)); const falt=DOCS_REQ.filter(c=>!cats.has(c)); const sinFirma=ordenC(e).filter(c=>!c.archivo).length;
    return {"Empleado":nombre(e),"Área":e.area||"","Completos":`${DOCS_REQ.length-falt.length}/${DOCS_REQ.length}`,"Contratos sin firmar cargado":sinFirma,"Faltan":falt.join(", ")}; }).filter(r=>r.Faltan||r["Contratos sin firmar cargado"])})},
  {id:"cumpleanos",nombre:"Cumpleaños y aniversarios",desc:"Para celebrar en el mes",params:["mes"],build:p=>{ const m=Number(p.mes), y=today().getFullYear(), rows=[];
@@ -942,7 +945,7 @@ function vImport(){ const imp=S.importRows; if(!imp) return ""; const r=analizar
 const JSZIP_URL="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";
 const cargarJSZip = () => window.JSZip ? Promise.resolve() : cargarScript(JSZIP_URL);
 function archivosRef(emps,cargos){ const out=new Map(); const add=a=>{ if(a&&a.id&&!out.has(a.id)) out.set(a.id,a); };
-  (emps||[]).forEach(e=>{ ["contratos","documentos","novedades"].forEach(k=>(e[k]||[]).forEach(x=>add(x.archivo))); (e.disciplinarios||[]).forEach(p=>{ add(p.archivo); ETAPAS.forEach(([k])=>{ if(p[k]) add(p[k].archivo); }); }); }); (cargos||[]).forEach(c=>add(c.manual)); return out; }
+  (emps||[]).forEach(e=>{ ["contratos","documentos","novedades"].forEach(k=>(e[k]||[]).forEach(x=>add(x.archivo))); (e.disciplinarios||[]).forEach(p=>{ add(p.archivo); ETAPAS.forEach(([k])=>{ if(p[k]) add(p[k].archivo); }); }); if(e.retiro&&e.retiro.archivos) Object.values(e.retiro.archivos).forEach(add); }); (cargos||[]).forEach(c=>add(c.manual)); return out; }
 async function exportarRespaldo(btn){ if(!S.downloads){ toast("Las descargas no están disponibles en esta vista."); return; }
   const txt=btn.textContent; btn.disabled=true;
   try{ await cargarJSZip(); const zip=new window.JSZip(); const arch=[...archivosRef(S.emps,S.cargos).values()]; let ok=0, malos=0;
@@ -964,6 +967,7 @@ async function importarRespaldo(file){
       const blob=new Blob([await zip.file(r).async("arraybuffer")],{type:tipo}); const up=await S.assets.upload(blob,{type:tipo}); mapa[id]=up.id; }
     const fix=a=>a&&a.id&&mapa[a.id]?{...a,id:mapa[a.id]}:a; i=0;
     for(const e0 of emps){ i++; toast(`Guardando expedientes ${i} de ${emps.length}…`); const e=clone(e0); const id=e.id; delete e.id; ["contratos","documentos","novedades"].forEach(k=>e[k]=(e[k]||[]).map(x=>x.archivo?{...x,archivo:fix(x.archivo)}:x));
+      if(e.retiro&&e.retiro.archivos){ const ra={}; for(const [k,a] of Object.entries(e.retiro.archivos)) ra[k]=fix(a); e.retiro={...e.retiro,archivos:ra}; }
       e.disciplinarios=(e.disciplinarios||[]).map(p=>{ const q={...p}; if(q.archivo) q.archivo=fix(q.archivo); ETAPAS.forEach(([k])=>{ if(q[k]&&q[k].archivo) q[k]={...q[k],archivo:fix(q[k].archivo)}; }); return q; }); await S.db.doc("empleados/"+id).set(e); }
     for(const c0 of cargos){ const c=clone(c0); const id=c.id; delete c.id; if(c.manual) c.manual=fix(c.manual); await S.db.doc("cargos/"+id).set(c); }
     if(data.config) await S.db.doc("config/general").set(data.config);
@@ -1013,13 +1017,16 @@ document.addEventListener("click",async ev=>{ const el=ev.target.closest("[data-
       {nombre:"KPI",titulo:"Indicadores del cargo",rows:(cg.kpis||[]).map(k=>({"Indicador":k.nombre,"Fórmula":k.formula||"","Meta":metaTxt(k),"Frecuencia":k.frecuencia||"","Fuente":k.fuente||""}))},
       {nombre:"Resultados",titulo:"Resultados registrados",rows:(cg.mediciones||[]).slice().sort((a,b)=>ordenPeriodo(b.periodo).localeCompare(ordenPeriodo(a.periodo))).map(m=>{ const k=(cg.kpis||[]).find(x=>x.id===m.kpiId)||{}; const p=cumpl(k,m.valor); return {"Periodo":periodoTxt(m.periodo),"Frecuencia":k.frecuencia||"","Indicador":k.nombre||"","Medido a":persNombre(m.empleadoId),"Resultado":Number(m.valor),"Meta":k.nombre?metaTxt(k):"","Cumplimiento %":p==null?"":Math.round(Math.min(p,150)),"Observación":m.nota||""}; })}]); }
   const e=S.sel?getEmp(S.sel):null;
+  if(a==="ret-quitar"&&e){ const ra=((e.retiro||{}).archivos||{}); const ar=ra[r]; if(!ar) return; const lab=(CHECK_RETIRO.find(x=>x[0]===r)||[,""])[1];
+    if(!await confirmar("Quitar documento",`Se borra el archivo de “${lab}”. El punto de la lista sigue marcado; desmárcalo si ya no aplica.`,"Quitar")) return;
+    e.retiro={...e.retiro,archivos:{...ra}}; delete e.retiro.archivos[r]; try{ await saveEmp(e); await borrarArchivo(ar); toast("Documento quitado"); }catch(err){ toast(errMsg(err)); } return; }
   if(a==="disc-ver"&&e){ const p=(e.disciplinarios||[]).find(x=>x.id===el.dataset.p); const g=el.dataset.g; const ar=p&&(g==="llamado"?p.archivo:(p[g]&&p[g].archivo)); if(ar) verArchivo(ar); return; }
   if(a==="disc-del"&&e){ const p=(e.disciplinarios||[]).find(x=>x.id===el.dataset.p); if(!p) return;
     if(!await confirmar("Eliminar registro",`Se borra ${p.clase==="llamado"?"este llamado de atención":"este proceso disciplinario con todas sus etapas"} y sus documentos. La historia disciplinaria normalmente se conserva; elimínalo solo si se creó por error.`,"Eliminar")) return;
     e.disciplinarios=e.disciplinarios.filter(x=>x.id!==p.id); e.novedades=(e.novedades||[]).filter(n=>n.discId!==p.id);
     try{ await saveEmp(e); for(const ar of [p.archivo,...ETAPAS.map(([k])=>p[k]&&p[k].archivo)].filter(Boolean)) await borrarArchivo(ar); toast("Registro eliminado"); }catch(err){ toast(errMsg(err)); } return; }
   if(a==="ficha-xlsx"&&e){ const c=rowPlanta(e); return guardarXlsx(`Ficha ${nombre(e)}.xlsx`,[{nombre:"Ficha",titulo:"Ficha del empleado",rows:Object.entries(c).map(([k,v])=>({"Campo":k,"Valor":v}))},{nombre:"Contratos",titulo:"Contratos y otrosíes",rows:ordenC(e).map(k=>({"Tipo":k.esOtrosi?"Otrosí":k.tipo,"Inicio":dmy(k.inicio),"Fin":dmy(k.fin),"Cargo":k.cargo||"","Salario":Number(k.salario)||"","Firmado cargado":k.archivo?"Sí":"No","Nota":k.nota||""}))},{nombre:"Novedades",titulo:"Novedades",rows:(e.novedades||[]).map(n=>({"Tipo":n.tipo,"Desde":dmy(n.desde),"Hasta":dmy(n.hasta),"Días":Number(n.dias)||"","Días pagados en dinero":Number(n.diasComp)||"","Valor pagado":Number(n.valorComp)||"","Detalle":n.nota||""}))},{nombre:"Documentos",titulo:"Expediente",rows:(e.documentos||[]).map(d=>({"Documento":d.categoria,"Fecha":dmy(d.fecha),"Vence":dmy(d.vence),"Archivo":d.archivo?d.archivo.nombre:""}))}]); }
-  if((a==="file-ver"||a==="file-dl")&&e){ const s=el.dataset.s; const item=s==="ct"?(e.contratos||[]).find(x=>x.id===r):s==="doc"?(e.documentos||[]).find(x=>x.id===r):(e.novedades||[]).find(x=>x.id===r); if(!item||!item.archivo) return; return a==="file-ver"?verArchivo(item.archivo):descargarArchivo(item.archivo); }
+  if((a==="file-ver"||a==="file-dl")&&e){ const s=el.dataset.s; const item=s==="ret"?{archivo:((e.retiro||{}).archivos||{})[r]}:s==="ct"?(e.contratos||[]).find(x=>x.id===r):s==="doc"?(e.documentos||[]).find(x=>x.id===r):(e.novedades||[]).find(x=>x.id===r); if(!item||!item.archivo) return; return a==="file-ver"?verArchivo(item.archivo):descargarArchivo(item.archivo); }
   if(a==="del-ct"&&e){ const k=e.contratos.find(x=>x.id===r); if(!await confirmar("Eliminar contrato",`Se borra el registro ${k.esOtrosi?"del otrosí":"del contrato"} del ${fmtD(k.inicio)}${k.archivo?" y su documento firmado":""}.`,"Eliminar")) return;
     e.contratos=e.contratos.filter(x=>x.id!==r); if(S.edit&&S.edit.id===r) S.edit=null; try{ await saveEmp(e); await borrarArchivo(k.archivo); toast("Contrato eliminado"); }catch(err){ toast(errMsg(err)); } return; }
   if(a==="del-doc"&&e){ const d=e.documentos.find(x=>x.id===r); if(!await confirmar("Quitar documento",`Se quita “${d.categoria}” del expediente${d.archivo?" junto con su archivo":""}.`,"Quitar")) return;
@@ -1028,7 +1035,7 @@ document.addEventListener("click",async ev=>{ const el=ev.target.closest("[data-
     e.novedades=e.novedades.filter(x=>x.id!==r); if(S.edit&&S.edit.id===r) S.edit=null; try{ await saveEmp(e); await borrarArchivo(n.archivo); toast("Novedad quitada"); }catch(err){ toast(errMsg(err)); } return; }
   if(a==="reintegrar"&&e){ if(!await confirmar("Reintegrar empleado",`${nombre(e)} vuelve a Activos. Registra el nuevo contrato en la pestaña Contratos.`,"Reintegrar",false)) return; e.estado="activo"; try{ await saveEmp(e); S.ftab="contratos"; toast("Empleado reintegrado"); }catch(err){ toast(errMsg(err)); } return; }
   if(a==="del-emp"&&e){ if(!await confirmar("Eliminar expediente",`Se borra para siempre el expediente de ${nombre(e)} con todos sus archivos. Si la persona se retiró, mejor registra el retiro: el expediente debe conservarse.`,"Eliminar para siempre")) return;
-    try{ await S.db.doc("empleados/"+e.id).delete(); for(const x of [...(e.contratos||[]),...(e.documentos||[]),...(e.novedades||[])]) await borrarArchivo(x.archivo); toast("Expediente eliminado"); setView("empleados"); }catch(err){ toast(errMsg(err)); } return; }
+    try{ await S.db.doc("empleados/"+e.id).delete(); for(const ar of [...archivosRef([e],[]).values()]) await borrarArchivo(ar); toast("Expediente eliminado"); setView("empleados"); }catch(err){ toast(errMsg(err)); } return; }
 });
 document.addEventListener("keydown",ev=>{ if(ev.key==="Enter"&&ev.target.matches(".al[data-act]")) ev.target.click(); if(ev.key==="Escape") $("#modal").innerHTML=""; });
 document.addEventListener("input",ev=>{ const t=ev.target;
@@ -1050,6 +1057,10 @@ document.addEventListener("change",async ev=>{ const t=ev.target;
   if(t.id==="kpi-per"&&t.value){ S.kpiPer=t.value; return render(); }
   if(t.dataset.up==="manual"&&t.files[0]){ const c=getCargo(t.dataset.r); if(!c) return; toast("Subiendo manual…");
     try{ const old=c.manual; c.manual=await subir(t.files[0]); await saveCargo(c); if(old) await borrarArchivo(old); toast("Manual guardado"); }catch(err){ toast(errMsg(err)); } return; }
+  if(t.dataset.up==="ret"&&t.files[0]){ const e=getEmp(S.sel); if(!e) return; const k=t.dataset.r, file=t.files[0]; const f=t.closest("form"); const o=f?leerForm(f):{};
+    const r={...(e.retiro||{})}; if(f){ if(o.fecha) r.fecha=o.fecha; if(o.motivo) r.motivo=o.motivo; if(o.nota!==undefined) r.nota=o.nota; CHECK_RETIRO.forEach(([kk])=>r[kk]=!!o["ck_"+kk]); }
+    r.archivos={...(r.archivos||{})}; toast("Subiendo documento…");
+    try{ const old=r.archivos[k]; r.archivos[k]=await subir(file); r[k]=true; e.retiro=r; await saveEmp(e); if(old) await borrarArchivo(old); S.dirty=false; toast("Documento guardado"); render(); }catch(err){ toast(errMsg(err)); } return; }
   if(t.dataset.up&&t.files[0]){ const e=getEmp(S.sel); if(!e) return; const s=t.dataset.up, r=t.dataset.r; const arr=s==="ct"?e.contratos:s==="doc"?e.documentos:e.novedades; const item=arr.find(x=>x.id===r); if(!item) return;
     toast("Subiendo archivo…"); try{ const old=item.archivo; item.archivo=await subir(t.files[0]); await saveEmp(e); if(old) await borrarArchivo(old); toast("Documento firmado guardado"); }catch(err){ toast(errMsg(err)); } }
 });
@@ -1114,7 +1125,7 @@ document.addEventListener("submit",async ev=>{ const f=ev.target.closest("form[d
       e.novedades=old?e.novedades.map(x=>x.id===n.id?n:x):[...(e.novedades||[]),n]; await saveEmp(e); if(viejo) await borrarArchivo(viejo); S.edit=null; return done((old?"Cambios guardados":"Novedad registrada")+aviso); }
     if(kind==="retiro"){ const o=leerForm(f); const r={fecha:o.fecha,motivo:o.motivo,nota:o.nota}; CHECK_RETIRO.forEach(([k])=>r[k]=!!o["ck_"+k]); const nuevo=e.estado!=="retirado";
       if(nuevo&&!await confirmar("Registrar retiro",`${nombre(e)} pasa a Retirados desde el ${fmtD(r.fecha)}. Su expediente se conserva.`,"Registrar retiro",false)){ if(btn) btn.disabled=false; return; }
-      e.retiro=r; e.estado="retirado"; await saveEmp(e); return done(nuevo?"Retiro registrado":"Cambios guardados"); }
+      e.retiro={...(e.retiro||{}),...r}; e.estado="retirado"; await saveEmp(e); return done(nuevo?"Retiro registrado":"Cambios guardados"); }
   }catch(err){ fail(err); } });
 
 /* ---------- arranque ---------- */
